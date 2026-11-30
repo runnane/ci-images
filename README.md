@@ -8,7 +8,7 @@ Published to public GHCR:
 | Image | Contents | Issue |
 | --- | --- | --- |
 | `ghcr.io/runnane/ci-runner-base` | official runner + `gh` | CIIMG-1 |
-| `ghcr.io/runnane/ci-runner-node` | base + Node 20/22/26 in the tool cache + pnpm + zsh | CIIMG-2, CIIMG-15 |
+| `ghcr.io/runnane/ci-runner-node` | base + Node 20/22/26 in the tool cache + pnpm + zsh + rrdtool | CIIMG-2, CIIMG-15, CIIMG-20 |
 | `ghcr.io/runnane/ci-runner-muxwall` | node + C++ toolchain, tmux 3.7b (from source), Playwright Chromium's OS libraries | CIIMG-8 |
 
 **`ci-runner-node` is the one the runners should use** — it inherits the base, and it
@@ -147,6 +147,9 @@ pnpm 10.34.5 is installed globally (spond-js's pin). Repos pinning something els
 `zsh` (binary only, no recommends) is there for the ansible repo's pytest job, whose
 `.zshrc` tests run a real `zsh -f` (CIIMG-15). A job cannot `apt-get install` it itself:
 runner slots run with `no-new-privileges`, so `sudo` refuses, and that hardening stays.
+
+`rrdtool` is there for the same reason, for runnane/wall-jont-no-new's Smokeping
+snapshot test, which builds real RRDs and fails without it when `CI` is set (CIIMG-20).
 
 ### Two traps found while building it
 

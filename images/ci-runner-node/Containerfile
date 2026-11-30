@@ -40,6 +40,8 @@ ARG LIBATOMIC1_VERSION=14.2.0-4ubuntu2~24.04.1
 # 2026-10-04. A release-pocket version stays installable after an update supersedes it,
 # so unlike libatomic1 this pin does not expire on its own.
 ARG ZSH_PKG_VERSION=5.9-6ubuntu2
+# Release pocket too (resolved 2026-11-30), so it does not expire either.
+ARG RRDTOOL_VERSION=1.7.2-4.1ubuntu3
 
 # Repeated rather than inherited: this FROM pins a published base digest, which may
 # predate the base's own SHELL line. See the base Containerfile for why.
@@ -58,12 +60,18 @@ USER root
 # zsh is for runnane/ansible's pytest job, whose .zshrc tests run a real `zsh -f`. The
 # job cannot install it: runner slots set no-new-privileges, so `sudo` refuses. Only the
 # binary is needed (`zsh -f` reads no rc files), hence no recommends and no framework.
+#
+# rrdtool is for runnane/wall-jont-no-new, whose Smokeping snapshot test builds real
+# RRDs and fails without the binary when CI is set (CIIMG-20). Same reason as zsh: the
+# job's own `sudo apt-get install` is refused by no-new-privileges.
 RUN set -eux; \
     apt-get update; \
     apt-get install --yes --no-install-recommends \
       "libatomic1=${LIBATOMIC1_VERSION}" \
       "zsh=${ZSH_PKG_VERSION}" \
-      "zsh-common=${ZSH_PKG_VERSION}"; \
+      "zsh-common=${ZSH_PKG_VERSION}" \
+      "rrdtool=${RRDTOOL_VERSION}" \
+      "librrd8t64=${RRDTOOL_VERSION}"; \
     rm -rf /var/lib/apt/lists/*
 
 RUN set -eux; \
@@ -118,7 +126,8 @@ USER runner
 
 # Fail the build here rather than in a consumer's CI. Each assertion maps to something a
 # consumer depends on: the three cache entries plus their markers, a working default
-# node/npm/pnpm, gh surviving from the base layer, and a zsh that runs with no rc files.
+# node/npm/pnpm, gh surviving from the base layer, a zsh that runs with no rc files, and
+# an rrdtool that can create and read back an RRD (not just print a version).
 RUN set -eux; \
     for version in "$NODE_20" "$NODE_22" "$NODE_26"; do \
       test -x "$RUNNER_TOOL_CACHE/node/${version}/x64/bin/node"; \
@@ -130,6 +139,10 @@ RUN set -eux; \
     gh --version; \
     git --version; \
     zsh -f -c 'echo "zsh $ZSH_VERSION"'; \
+    rrd="$(mktemp -u /tmp/probe.XXXXXX).rrd"; \
+    rrdtool create "$rrd" --step 60 DS:v:GAUGE:120:U:U RRA:AVERAGE:0.5:1:10; \
+    rrdtool info "$rrd" | grep -q '^ds\[v\]'; \
+    rm -f "$rrd"; \
     # The tool-cache root must be writable by this user, or any setup-* action for a
     # toolchain we did NOT pre-seed dies with EACCES creating its own subdirectory.
     # Asserted because the failure surfaces far away — in a consumer's CI, naming a
